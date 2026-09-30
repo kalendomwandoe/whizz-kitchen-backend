@@ -1,0 +1,339 @@
+// ─────────────────────────────────────────────────────────
+// Whizz Kitchen — Prisma Schema
+// ─────────────────────────────────────────────────────────
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────
+
+enum AdminRole {
+  OWNER
+  STAFF
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum StockMovementReason {
+  ORDER // stock decremented by a placed order
+  RESTOCK // owner/staff added stock
+  CORRECTION // manual fix (miscount, damaged goods found, etc.)
+  SPOILAGE // written off — food business, this matters
+}
+
+// ─────────────────────────────────────────────────────────
+// Customers (optional accounts — guests never create one)
+// ─────────────────────────────────────────────────────────
+
+model Customer {
+  id                 String              @id @default(cuid())
+  name               String
+  email              String              @unique
+  phone              String?
+  passwordHash       String
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  emailVerified      Boolean             @default(false)
+  verificationTokens VerificationToken[]
+
+  orders  Order[]
+  cart    Cart?
+  reviews Review[]
+
+  @@map("customers")
+}
+
+enum VerificationTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+model VerificationToken {
+  id         String    @id @default(cuid())
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId String?
+
+  admin      Admin?                @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  adminId    String?
+  tokenHash  String                @unique
+  type       VerificationTokenType
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime              @default(now())
+
+  @@index([customerId, type])
+  @@map("verification_tokens")
+}
+
+// ─────────────────────────────────────────────────────────
+// Admin — Owner and Staff share this model, distinguished
+// only by role. One table, one auth flow.
+// ─────────────────────────────────────────────────────────
+
+model Admin {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         AdminRole @default(STAFF)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  createdById  String?
+  createdBy    Admin?  @relation("StaffCreatedBy", fields: [createdById], references: [id])
+  createdStaff Admin[] @relation("StaffCreatedBy")
+
+  pushSubscriptions  PushSubscription[]
+  stockMovements     StockMovement[]
+  verificationTokens VerificationToken[]
+
+  @@map("admins")
+}
+
+// ─────────────────────────────────────────────────────────
+// Push notifications — one admin can have several devices
+// subscribed (phone + laptop), each with its own subscription.
+// ─────────────────────────────────────────────────────────
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  adminId   String
+  admin     Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@map("push_subscriptions")
+}
+
+// ─────────────────────────────────────────────────────────
+// Categories — one category per product for MVP simplicity.
+// (Many-to-many is the natural upgrade if a product ever
+// needs to sit in more than one category — not needed yet.)
+// ─────────────────────────────────────────────────────────
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  imageUrl  String?
+  createdAt DateTime @default(now())
+
+  products Product[]
+
+  @@map("categories")
+}
+
+// ─────────────────────────────────────────────────────────
+// Products — a product is the concept (e.g. "Go Nola").
+// Price/size/stock live on ProductVariant. isActive hides
+// rather than deletes, since OrderItem/CartItem/Review can
+// reference these — a hard delete would break that history.
+// ─────────────────────────────────────────────────────────
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  variants ProductVariant[]
+  images   ProductImage[]
+  reviews  Review[]
+
+  @@map("products")
+}
+
+model ProductVariant {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  size     String // e.g. "200g", "500g"
+  price    Decimal @db.Decimal(10, 2)
+  stock    Int     @default(0)
+  isActive Boolean @default(true)
+
+  orderItems     OrderItem[]
+  cartItems      CartItem[]
+  stockMovements StockMovement[]
+
+  @@unique([productId, size]) // no duplicate size per product
+  @@map("product_variants")
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  position  Int     @default(0) // display order
+  altText   String?
+
+  @@map("product_images")
+}
+
+// ─────────────────────────────────────────────────────────
+// Stock movement log — every change to a variant's stock
+// number leaves a row here. Lets you answer "why did stock
+// drop by 12 units" instead of just seeing the new total.
+// ─────────────────────────────────────────────────────────
+
+model StockMovement {
+  id        String              @id @default(cuid())
+  variantId String
+  variant   ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  quantity  Int // signed delta: +20 restock, -1 order, -3 spoilage
+  reason    StockMovementReason
+  adminId   String? // null when the system logs it (e.g. an order)
+  admin     Admin?              @relation(fields: [adminId], references: [id])
+  note      String?
+  createdAt DateTime            @default(now())
+
+  @@map("stock_movements")
+}
+
+// ─────────────────────────────────────────────────────────
+// Recipes — managed through the admin, not hardcoded
+// ─────────────────────────────────────────────────────────
+
+model Recipe {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  description String?
+  imageUrl    String?
+  ingredients Json // string[]
+  steps       Json // string[]
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("recipes")
+}
+
+// ─────────────────────────────────────────────────────────
+// Cart — persisted server-side so it survives device
+// switches and return visits. A signed-in customer's cart
+// is found by customerId. A guest's cart is found by a
+// sessionToken stored in a cookie on their device; if that
+// guest later logs in, the app should merge the guest cart
+// into their account cart (application logic, not schema).
+// ─────────────────────────────────────────────────────────
+
+model Cart {
+  id           String    @id @default(cuid())
+  customerId   String?   @unique // one active cart per signed-in customer
+  customer     Customer? @relation(fields: [customerId], references: [id])
+  sessionToken String?   @unique // identifies a guest cart's device/browser
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String         @id @default(cuid())
+  cartId    String
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+  quantity  Int
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([cartId, variantId]) // adding the same variant again increments quantity, not a new row
+  @@map("cart_items")
+}
+
+// ─────────────────────────────────────────────────────────
+// Reviews — moderated before going public.
+// ─────────────────────────────────────────────────────────
+
+model Review {
+  id         String    @id @default(cuid())
+  productId  String
+  product    Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
+  authorName String // guests reviewing without an account still need a display name
+  rating     Int // 1-5
+  comment    String?   @db.Text
+  isApproved Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+
+  @@map("reviews")
+}
+
+// ─────────────────────────────────────────────────────────
+// Orders — created automatically on checkout, guest or not.
+// Customer details are captured directly on the order row
+// (not only via the Customer relation) since an order is a
+// historical record.
+// ─────────────────────────────────────────────────────────
+
+model Order {
+  id          String      @id @default(cuid())
+  orderNumber Int         @default(autoincrement()) // human-facing "#1042"
+  status      OrderStatus @default(PENDING)
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
+
+  customerName    String
+  customerPhone   String
+  deliveryAddress String
+
+  totalAmount Decimal @db.Decimal(10, 2)
+
+  items OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerPhone])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+
+  productName String
+  variantSize String
+  unitPrice   Decimal @db.Decimal(10, 2)
+  quantity    Int
+  subtotal    Decimal @db.Decimal(10, 2)
+
+  @@map("order_items")
+}
