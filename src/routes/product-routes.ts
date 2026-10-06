@@ -17,6 +17,7 @@ const isAnyAdmin = [authenticate, requireAdmin()];
 
 // Public — storefront
 router.get("/", productController.listPublic);
+
 router.get("/:idOrSlug", productController.getPublic);
 
 // Admin — full visibility, including inactive
@@ -64,14 +65,14 @@ router.patch(
 
 // Images
 router.post(
-  "/:id/images",
+  "/:id/variants/:variantId/images",
   ...isAnyAdmin,
   ...validateIdParam,
   ...validateAddImage,
   productController.addImage,
 );
 router.delete(
-  "/:id/images/:imageId",
+  "/:id/variants/:variantId/images/:imageId",
   ...isAnyAdmin,
   ...validateIdParam,
   productController.removeImage,

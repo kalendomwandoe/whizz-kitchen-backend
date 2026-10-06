@@ -161,8 +161,8 @@ model Product {
   category   Category? @relation(fields: [categoryId], references: [id])
 
   variants ProductVariant[]
-  images   ProductImage[]
-  reviews  Review[]
+
+  reviews Review[]
 
   @@map("products")
 }
@@ -172,25 +172,28 @@ model ProductVariant {
   productId String
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  size     String // e.g. "200g", "500g"
-  price    Decimal @db.Decimal(10, 2)
-  stock    Int     @default(0)
-  isActive Boolean @default(true)
+  size         String // e.g. "200ml", "S"
+  color        String? // e.g. "White", "Black" — null for products with no color variation
+  price        Decimal @db.Decimal(10, 2)
+  stock        Int     @default(0)
+  isActive     Boolean @default(true)
+  isComingSoon Boolean @default(false)
 
+  images         ProductImage[]
   orderItems     OrderItem[]
   cartItems      CartItem[]
   stockMovements StockMovement[]
 
-  @@unique([productId, size]) // no duplicate size per product
+  @@unique([productId, size, color])
   @@map("product_variants")
 }
 
 model ProductImage {
-  id        String  @id @default(cuid())
-  productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id        String         @id @default(cuid())
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
   url       String
-  position  Int     @default(0) // display order
+  position  Int            @default(0)
   altText   String?
 
   @@map("product_images")

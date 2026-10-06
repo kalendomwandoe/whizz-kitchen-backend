@@ -1,3 +1,23 @@
+export interface ProductImage {
+  id: string;
+  variantId: string;
+  url: string;
+  position: number;
+  altText: string | null;
+}
+
+export interface ProductVariant {
+  id: string;
+  productId: string;
+  size: string;
+  color: string | null;
+  price: number;
+  stock: number;
+  isActive: boolean;
+  isComingSoon: boolean;
+  images?: ProductImage[];
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -8,35 +28,11 @@ export interface Product {
   createdAt: Date;
   updatedAt: Date;
   variants?: ProductVariant[];
-  images?: ProductImage[];
-}
-
-export interface ProductVariant {
-  id: string;
-  productId: string;
-  size: string;
-  price: number;
-  stock: number;
-  isActive: boolean;
-}
-
-export interface ProductImage {
-  id: string;
-  productId: string;
-  url: string;
-  position: number;
-  altText: string | null;
 }
 
 export interface ProductFilters {
   categoryId?: string;
   search?: string;
-}
-
-export interface CreateProductVariantInput {
-  size: string;
-  price: number;
-  stock?: number; // initial stock — not a "movement", the starting state
 }
 
 export interface CreateProductImageInput {
@@ -45,13 +41,21 @@ export interface CreateProductImageInput {
   altText?: string;
 }
 
+export interface CreateProductVariantInput {
+  size: string;
+  color?: string;
+  price: number;
+  stock?: number;
+  isComingSoon?: boolean;
+  images?: CreateProductImageInput[];
+}
+
 export interface CreateProductInput {
   name: string;
   slug?: string;
   description?: string;
   categoryId?: string;
-  variants: CreateProductVariantInput[]; // at least one required — nothing is purchasable without one
-  images?: CreateProductImageInput[];
+  variants: CreateProductVariantInput[];
 }
 
 export interface UpdateProductInput {
@@ -63,12 +67,16 @@ export interface UpdateProductInput {
 
 export interface UpdateProductVariantInput {
   size?: string;
+  color?: string;
   price?: number;
-  // deliberately no `stock` here — see Stock Movement, built next
+  isComingSoon?: boolean;
 }
 
 export interface AddProductVariantInput {
   size: string;
+  color?: string;
   price: number;
   stock?: number;
+  isComingSoon?: boolean;
+  images?: CreateProductImageInput[];
 }
