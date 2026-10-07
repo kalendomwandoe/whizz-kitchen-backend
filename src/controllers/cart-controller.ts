@@ -1,6 +1,7 @@
 import { Response, NextFunction } from "express";
 import { CartRequest } from "../middlewares/cart-identity-middleware.ts";
 import * as cartHandler from "../handlers/cart-handler.ts";
+import { AuthRequest } from "../middlewares/auth-middleware.ts";
 import { AddCartItemInput, UpdateCartItemInput } from "../types/cart.ts";
 
 export const getCart = async (req: CartRequest, res: Response, next: NextFunction) => {
@@ -33,6 +34,16 @@ export const updateItemQuantity = async (req: CartRequest, res: Response, next: 
       req.body as UpdateCartItemInput,
     );
     res.status(200).json({ success: true, data: cart });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const mergeCart = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { guestToken } = req.body as { guestToken: string };
+    await cartHandler.mergeGuestCartIntoCustomer(req.customer!.id, guestToken);
+    res.status(200).json({ success: true, data: { message: "Cart merged" } });
   } catch (err) {
     next(err);
   }

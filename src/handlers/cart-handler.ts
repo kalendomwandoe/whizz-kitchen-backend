@@ -105,6 +105,41 @@ export const updateItemQuantity = async (
   return prisma.cart.findUnique({ where: { id: cart.id }, include: cartInclude });
 };
 
+// Merges a guest cart into a customer's cart on login/register. Matching
+// variant lines have their quantities combined; the guest cart row itself
+// is deleted once empty. Safe to call even if the guest token is stale
+// or the guest cart has no items — both are no-ops, not errors.
+export const mergeGuestCartIntoCustomer = async (customerId: string, guestSessionToken: string) => {
+  const guestCart = await prisma.cart.findFirst({
+    where: { sessionToken: guestSessionToken },
+    include: { items: true },
+  });
+  if (!guestCart || guestCart.items.length === 0) return;
+
+  const customerCart = await findOrCreateCart({ customerId });
+
+  for (const guestItem of guestCart.items) {
+    const existing = await prisma.cartItem.findUnique({
+      where: { cartId_variantId: { cartId: customerCart.id, variantId: guestItem.variantId } },
+    });
+
+    if (existing) {
+      await prisma.cartItem.update({
+        where: { id: existing.id },
+        data: { quantity: existing.quantity + guestItem.quantity },
+      });
+    } else {
+      await prisma.cartItem.create({
+        data: { cartId: customerCart.id, variantId: guestItem.variantId, quantity: guestItem.quantity },
+      });
+    }
+  }
+
+  // The guest cart has served its purpose — remove it so it can't be
+  // reused or confused with a future anonymous visitor's cart.
+  await prisma.cart.delete({ where: { id: guestCart.id } });
+};
+
 // Remove one item
 
 export const removeItem = async (identity: CartIdentity, itemId: string) => {
