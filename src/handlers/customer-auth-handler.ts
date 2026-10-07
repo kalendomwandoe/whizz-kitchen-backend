@@ -28,15 +28,16 @@ const publicCustomer = (customer: {
   name: string;
   email: string;
   phone: string | null;
+  emailVerified: boolean;
   createdAt: Date;
 }) => ({
   id: customer.id,
   name: customer.name,
   email: customer.email,
   phone: customer.phone,
+  emailVerified: customer.emailVerified,
   createdAt: customer.createdAt,
 });
-
 // Register
 
 export const registerCustomer = async (
