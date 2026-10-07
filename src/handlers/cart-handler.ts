@@ -6,7 +6,10 @@ const cartInclude = {
   items: {
     include: {
       variant: {
-        include: { product: { select: { id: true, name: true, isActive: true } } },
+        include: {
+          images: { orderBy: { position: "asc" as const } },
+          product: { select: { id: true, name: true, isActive: true, slug: true } },
+        },
       },
     },
   },
