@@ -29,6 +29,7 @@ export interface LoginCustomerInput {
 export interface UpdateCustomerProfileInput {
   name?: string;
   phone?: string;
+  email?:string
 }
 
 export interface ChangePasswordInput {

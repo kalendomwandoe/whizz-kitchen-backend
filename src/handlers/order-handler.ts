@@ -62,7 +62,7 @@ export const checkout = async (identity: CartIdentity, data: CheckoutInput) => {
       orderItemsData.push({
         variantId: variant.id,
         productName: variant.product.name,
-        variantSize: variant.size,
+        variantSize: variant.color ? `${variant.size} – ${variant.color}` : variant.size,
         unitPrice,
         quantity: cartItem.quantity,
         subtotal,

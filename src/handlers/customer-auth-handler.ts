@@ -122,19 +122,38 @@ export const updateProfile = async (
   customerId: string,
   data: UpdateCustomerProfileInput,
 ) => {
-  const customer = await prisma.customer.findUnique({
-    where: { id: customerId },
-  });
+  const customer = await prisma.customer.findUnique({ where: { id: customerId } });
   if (!customer) throw new AppError("Customer not found", 404);
+
+  const newEmail = data.email;
+  const emailChanged = newEmail !== undefined && newEmail !== customer.email;
+
+  if (emailChanged) {
+    const dup = await prisma.customer.findUnique({ where: { email: newEmail } });
+    if (dup) throw new AppError("An account with this email already exists", 409);
+  }
 
   const updated = await prisma.customer.update({
     where: { id: customerId },
-    data,
+    data: {
+      name: data.name,
+      email: data.email,
+      phone: data.phone,
+      // A new address hasn't been proven to belong to this person yet.
+      ...(emailChanged && { emailVerified: false }),
+    },
   });
+
+  if (emailChanged) {
+    try {
+      await sendVerificationEmail(customerId);
+    } catch {
+      // Best-effort: they can request another from their account details page.
+    }
+  }
 
   return publicCustomer(updated);
 };
-
 // Change Password
 
 export const changePassword = async (
