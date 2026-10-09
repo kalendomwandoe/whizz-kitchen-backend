@@ -67,6 +67,20 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Order lookups are matched on order number + phone. Order numbers are small
+// sequential integers, so throttle hard to stop anyone cycling through them.
+const trackLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === "production" ? 10 : 200,
+  message: {
+    success: false,
+    message: "Too many lookups. Please try again in a few minutes.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+
 // Global middleware
 app.use(helmet()); // Security headers
 
@@ -152,7 +166,19 @@ app.get("/api/status", (req, res) => {
 // rate-limit runs both middlewares per matching request, so an auth
 // route counts against both buckets, general routes only against the
 // general one.
-app.use(`/api/${API_VERSION}/auth`, authLimiter);
+app.use(
+  [
+    `/api/${API_VERSION}/customers/auth/login`,
+    `/api/${API_VERSION}/customers/auth/register`,
+    `/api/${API_VERSION}/customers/auth/request-password-reset`,
+    `/api/${API_VERSION}/customers/auth/reset-password`,
+    `/api/${API_VERSION}/admin/auth/login`,
+    `/api/${API_VERSION}/admin/auth/request-password-reset`,
+    `/api/${API_VERSION}/admin/auth/reset-password`,
+  ],
+  authLimiter,
+);
+app.use(`/api/${API_VERSION}/orders/track`, trackLimiter);
 app.use(`/api/${API_VERSION}`, generalLimiter, routes);
 
 // Serve uploaded files in development
