@@ -7,8 +7,9 @@ import { AppError } from "../utils/error-handler.ts";
 export const listReviewsPublic = async (productId: string, page = 1, limit = 20) => {
   const where = { productId, isApproved: true };
 
-  const [total, reviews] = await Promise.all([
+  const [total, aggregate, reviews] = await Promise.all([
     prisma.review.count({ where }),
+    prisma.review.aggregate({ where, _avg: { rating: true } }),
     prisma.review.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -19,6 +20,7 @@ export const listReviewsPublic = async (productId: string, page = 1, limit = 20)
 
   return {
     reviews,
+    averageRating: aggregate._avg.rating, // null when there are no reviews yet
     pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
   };
 };

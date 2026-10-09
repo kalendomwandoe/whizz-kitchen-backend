@@ -178,7 +178,20 @@ app.use(
   ],
   authLimiter,
 );
+
+const reviewLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: process.env.NODE_ENV === "production" ? 5 : 200,
+  message: {
+    success: false,
+    message: "You've posted several reviews recently. Please try again later.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 app.use(`/api/${API_VERSION}/orders/track`, trackLimiter);
+app.post(`/api/${API_VERSION}/reviews`, reviewLimiter);
 app.use(`/api/${API_VERSION}`, generalLimiter, routes);
 
 // Serve uploaded files in development
