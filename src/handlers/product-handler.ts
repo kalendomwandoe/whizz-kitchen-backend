@@ -10,7 +10,35 @@ import {
 } from "../types/product.ts";
 import { AppError } from "../utils/error-handler.ts";
 
+interface ProductRating {
+  average: number | null;
+  count: number;
+}
+
 const variantInclude = { images: { orderBy: { position: "asc" as const } } };
+
+// One grouped query for all products, instead of one query per product.
+const attachRatings = async <T extends { id: string }>(
+  products: T[],
+): Promise<(T & { rating: ProductRating })[]> => {
+  if (products.length === 0) return [];
+
+  const grouped = await prisma.review.groupBy({
+    by: ["productId"],
+    where: { productId: { in: products.map((p) => p.id) }, isApproved: true },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  const byProduct = new Map(grouped.map((g) => [g.productId, g]));
+
+  return products.map((product) => {
+    const stats = byProduct.get(product.id);
+    return {
+      ...product,
+      rating: { average: stats?._avg.rating ?? null, count: stats?._count._all ?? 0 },
+    };
+  });
+};
 
 export const listProductsPublic = async (filters: ProductFilters, page = 1, limit = 20) => {
   const where: Record<string, unknown> = {
@@ -33,7 +61,10 @@ export const listProductsPublic = async (filters: ProductFilters, page = 1, limi
     }),
   ]);
 
-  return { products, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+    return {
+    products: await attachRatings(products),
+    pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  };
 };
 
 export const getProductPublic = async (idOrSlug: string) => {
@@ -45,7 +76,8 @@ export const getProductPublic = async (idOrSlug: string) => {
     },
   });
   if (!product) throw new AppError("Product not found", 404);
-  return product;
+  const [withRating] = await attachRatings([product]);
+  return withRating ?? { ...product, rating: { average: null, count: 0 } };
 };
 
 export const listProductsAdmin = async (filters: ProductFilters, page = 1, limit = 20) => {
