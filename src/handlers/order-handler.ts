@@ -150,16 +150,13 @@ export const checkout = async (identity: CartIdentity, data: CheckoutInput) => {
     return newOrder;
   });
 
-  // Best-effort — a failed push notification should never undo or fail
-  // an already-successful order.
-  try {
-    await sendPushToAllAdmins(
-      `New order #${order.orderNumber}`,
-      `${order.items.length} item(s) — KES ${order.totalAmount}`,
-    );
-  } catch {
-    // swallow
-  }
+    // Best-effort and NOT awaited: the customer must never wait on Google's or
+  // Apple's push servers, and a failed push must never undo a successful order.
+  void sendPushToAllAdmins(
+    `New order #${order.orderNumber}`,
+    `${order.customerName} · ${order.items.length} item(s) · KES ${Number(order.totalAmount).toLocaleString("en-US")}`,
+    `/orders/${order.id}`,
+  ).catch(() => {});
 
   return order;
 };

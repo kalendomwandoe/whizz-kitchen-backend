@@ -1,6 +1,6 @@
 import { prisma } from "../constants/index.ts";
 import { webpush } from "../lib/web-push.ts";
-import { SubscribeInput } from "../types/push-subscription.ts";
+import { PushSubscription, SubscribeInput } from "../types/push-subscription.ts";
 import { AppError } from "../utils/error-handler.ts";
 
 // ─── Subscribe — one admin can have several (phone, laptop, etc.) ─────────
@@ -51,17 +51,23 @@ export const unsubscribe = async (adminId: string, endpoint: string) => {
 };
 
 // ─────────────────────────────────────────────────────────
-// Reusable sender — this is what Order creation will call once it's
-// built. Sends to every registered admin device, and quietly cleans
-// up any subscription the push service reports as dead (expired or
-// the browser revoked permission) rather than letting it fail
-// silently forever on every future send.
+// Senders
 // ─────────────────────────────────────────────────────────
 
-export const sendPushToAllAdmins = async (title: string, body: string, url?: string) => {
-  const subscriptions = await prisma.pushSubscription.findMany();
+interface PushMessage {
+  title: string;
+  body: string;
+  /** A path on our own site, e.g. "/orders/abc123". Opened when the notification is tapped. */
+  url?: string;
+}
 
-  const payload = JSON.stringify({ title, body, url });
+// Sends one message to a list of devices. Returns how many arrived, and quietly
+// deletes any device the push service says no longer exists (expired, or the
+// browser revoked permission), instead of failing silently on every future send.
+const deliver = async (subscriptions: PushSubscription[], message: PushMessage) => {
+  const payload = JSON.stringify(message);
+  let delivered = 0;
+  let removed = 0;
 
   await Promise.all(
     subscriptions.map(async (sub) => {
@@ -73,15 +79,45 @@ export const sendPushToAllAdmins = async (title: string, body: string, url?: str
           },
           payload,
         );
+        delivered += 1;
       } catch (err: any) {
-        // 404/410 means the browser's subscription is dead — the
-        // endpoint no longer exists on the push service's side.
-        // Any other status is a transient failure, not something to
-        // act on by deleting a still-valid subscription.
+        // 404/410 means the subscription is dead. Any other status is a
+        // temporary failure, not a reason to delete a still-valid device.
         if (err.statusCode === 404 || err.statusCode === 410) {
           await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+          removed += 1;
         }
       }
     }),
   );
+
+  return { total: subscriptions.length, delivered, removed };
 };
+
+// Used by checkout: every device of every ACTIVE admin (owner and staff).
+// To alert only the owner, change the filter to:  { admin: { isActive: true, role: "OWNER" } }
+export const sendPushToAllAdmins = async (title: string, body: string, url?: string) => {
+  const subscriptions = await prisma.pushSubscription.findMany({
+    where: { admin: { isActive: true } },
+  });
+  return deliver(subscriptions, { title, body, url });
+};
+
+// "Send me a test": only the devices of the admin who asked.
+export const sendTestPush = async (adminId: string) => {
+  const subscriptions = await prisma.pushSubscription.findMany({ where: { adminId } });
+
+  if (subscriptions.length === 0) {
+    throw new AppError("This account has no devices subscribed to order alerts yet", 400);
+  }
+
+  return deliver(subscriptions, {
+    title: "Test notification",
+    body: "Order alerts are working on this device.",
+    url: "/orders",
+  });
+};
+
+// The browser needs our PUBLIC key to subscribe. Serving it from here means the
+// dashboard can never end up with a key that doesn't match the server's.
+export const getPublicKey = () => process.env.WEB_PUSH_PUBLIC_KEY as string;

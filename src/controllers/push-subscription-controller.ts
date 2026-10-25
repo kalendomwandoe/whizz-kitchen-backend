@@ -33,3 +33,21 @@ export const unsubscribe = async (req: AuthRequest, res: Response, next: NextFun
     next(err);
   }
 };
+
+
+export const sendTest = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const result = await pushHandler.sendTestPush(req.admin!.id);
+    res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const publicKey = async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    res.status(200).json({ success: true, data: { publicKey: pushHandler.getPublicKey() } });
+  } catch (err) {
+    next(err);
+  }
+};
