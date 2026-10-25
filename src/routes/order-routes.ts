@@ -37,6 +37,7 @@ router.get("/mine/:id", ...isCustomer, ...validateIdParam, orderController.getMi
 
 // Admin — full visibility and status management.
 router.get("/admin/all", ...isAnyAdmin, orderController.listAdmin);
+router.get("/admin/counts", ...isAnyAdmin, orderController.countsAdmin);
 router.get("/admin/:id", ...isAnyAdmin, ...validateIdParam, orderController.getAdmin);
 router.patch(
   "/admin/:id/status",

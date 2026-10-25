@@ -40,6 +40,8 @@ export interface CheckoutInput {
 export interface OrderFilters {
   status?: OrderStatus;
   customerId?: string;
+  /** Free text: matches order number, customer name or phone. */
+  search?: string;
 }
 
 export interface UpdateOrderStatusInput {
@@ -50,3 +52,6 @@ export interface TrackOrderInput {
   orderNumber: number;
   customerPhone: string;
 }
+
+
+export type OrderStatusCounts = Record<OrderStatus | "ALL", number>;

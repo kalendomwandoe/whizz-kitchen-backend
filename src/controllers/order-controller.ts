@@ -55,12 +55,23 @@ export const listAdmin = async (req: AuthRequest, res: Response, next: NextFunct
   try {
     const page = req.query.page ? Number(req.query.page) : undefined;
     const limit = req.query.limit ? Number(req.query.limit) : undefined;
-    const filters: OrderFilters = {
+        const filters: OrderFilters = {
       status: req.query.status as OrderFilters["status"],
       customerId: req.query.customerId as string | undefined,
+      search:
+        typeof req.query.search === "string" ? req.query.search.slice(0, 100) : undefined,
     };
     const result = await orderHandler.listOrdersAdmin(filters, page, limit);
     res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const countsAdmin = async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const counts = await orderHandler.getOrderCountsAdmin();
+    res.status(200).json({ success: true, data: counts });
   } catch (err) {
     next(err);
   }
@@ -85,9 +96,10 @@ export const updateStatus = async (req: AuthRequest, res: Response, next: NextFu
     if (typeof id !== "string") {
       throw new Error("Invalid order identifier");
     }
-    const order = await orderHandler.updateOrderStatus(
+        const order = await orderHandler.updateOrderStatus(
       id,
       req.body as UpdateOrderStatusInput,
+      req.admin!.id,
     );
     res.status(200).json({ success: true, data: order });
   } catch (err) {
