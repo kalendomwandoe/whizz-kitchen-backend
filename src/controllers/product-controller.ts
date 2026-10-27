@@ -46,7 +46,12 @@ export const getPublic = async (req: AuthRequest, res: Response, next: NextFunct
 export const listAdmin = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { page, limit } = parsePagination(req);
-    const result = await productHandler.listProductsAdmin(parseFilters(req), page, limit);
+        const filters: ProductFilters = {
+      ...parseFilters(req),
+      isActive:
+        req.query.isActive === "true" ? true : req.query.isActive === "false" ? false : undefined,
+    };
+    const result = await productHandler.listProductsAdmin(filters, page, limit);
     res.status(200).json({ success: true, data: result });
   } catch (err) {
     next(err);
@@ -125,7 +130,7 @@ export const addVariant = async (req: AuthRequest, res: Response, next: NextFunc
 
 export const updateVariant = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-     const { productId, variantId } = req.params;
+    const { id: productId, variantId } = req.params;
     if (typeof productId !== "string" || typeof variantId !== "string") {
       throw new Error("Invalid product or variant identifier");
     }
@@ -142,7 +147,7 @@ export const updateVariant = async (req: AuthRequest, res: Response, next: NextF
 
 export const setVariantActive = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-     const { productId, variantId } = req.params;
+    const { id: productId, variantId } = req.params;
     if (typeof productId !== "string" || typeof variantId !== "string") {
       throw new Error("Invalid product or variant identifier");
     }
@@ -159,12 +164,13 @@ export const setVariantActive = async (req: AuthRequest, res: Response, next: Ne
 
 export const addImage = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
-    if (typeof id !== "string") {
-      throw new Error("Invalid product identifier");
+    const { id: productId, variantId } = req.params;
+    if (typeof productId !== "string" || typeof variantId !== "string") {
+      throw new Error("Invalid product or variant identifier");
     }
     const image = await productHandler.addImage(
-      id,
+      productId,
+      variantId,
       req.body as CreateProductImageInput,
     );
     res.status(201).json({ success: true, data: image });
@@ -175,11 +181,15 @@ export const addImage = async (req: AuthRequest, res: Response, next: NextFuncti
 
 export const removeImage = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-     const { productId, imageId } = req.params;
-    if (typeof productId !== "string" || typeof imageId !== "string") {
-      throw new Error("Invalid product or image identifier");
+    const { id: productId, variantId, imageId } = req.params;
+    if (
+      typeof productId !== "string" ||
+      typeof variantId !== "string" ||
+      typeof imageId !== "string"
+    ) {
+      throw new Error("Invalid product, variant or image identifier");
     }
-    await productHandler.removeImage(productId, imageId);
+    await productHandler.removeImage(productId, variantId, imageId);
     res.status(200).json({ success: true, data: { message: "Image removed" } });
   } catch (err) {
     next(err);

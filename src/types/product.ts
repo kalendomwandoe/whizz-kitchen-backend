@@ -33,6 +33,7 @@ export interface Product {
 export interface ProductFilters {
   categoryId?: string;
   search?: string;
+  isActive?: boolean;
 }
 
 export interface CreateProductImageInput {
@@ -62,7 +63,7 @@ export interface UpdateProductInput {
   name?: string;
   slug?: string;
   description?: string;
-  categoryId?: string;
+  categoryId?: string|null;
 }
 
 export interface UpdateProductVariantInput {

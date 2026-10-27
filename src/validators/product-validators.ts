@@ -15,7 +15,10 @@ export const validateCreateProduct = [
 export const validateUpdateProduct = [
   body("name").optional().isString().notEmpty(),
   body("slug").optional().isString(),
-  body("categoryId").optional().isString(),
+   body("categoryId")
+    .optional()
+    .custom((value) => value === null || typeof value === "string")
+    .withMessage("categoryId must be text, or null to remove the category"),
   handleValidation,
 ];
 

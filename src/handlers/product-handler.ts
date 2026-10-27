@@ -84,6 +84,7 @@ export const listProductsAdmin = async (filters: ProductFilters, page = 1, limit
   const where: Record<string, unknown> = {
     ...(filters.categoryId && { categoryId: filters.categoryId }),
     ...(filters.search && { name: { contains: filters.search, mode: "insensitive" } }),
+        ...(filters.isActive !== undefined && { isActive: filters.isActive }),  
   };
 
   const [total, products] = await Promise.all([
@@ -216,9 +217,14 @@ export const setVariantActive = async (productId: string, variantId: string, isA
   return prisma.productVariant.update({ where: { id: variantId }, data: { isActive } });
 };
 
-export const addImage = async (variantId: string, data: CreateProductImageInput) => {
+export const addImage = async (
+  productId: string,
+  variantId: string,
+  data: CreateProductImageInput,
+) => {
   const variant = await prisma.productVariant.findUnique({ where: { id: variantId } });
-  if (!variant) throw new AppError("Variant not found", 404);
+  // The variant must exist AND belong to the product named in the address.
+  if (!variant || variant.productId !== productId) throw new AppError("Variant not found", 404);
 
   const count = await prisma.productImage.count({ where: { variantId } });
   return prisma.productImage.create({
@@ -226,8 +232,14 @@ export const addImage = async (variantId: string, data: CreateProductImageInput)
   });
 };
 
-export const removeImage = async (variantId: string, imageId: string) => {
-  const image = await prisma.productImage.findUnique({ where: { id: imageId } });
-  if (!image || image.variantId !== variantId) throw new AppError("Image not found", 404);
+export const removeImage = async (productId: string, variantId: string, imageId: string) => {
+  const image = await prisma.productImage.findUnique({
+    where: { id: imageId },
+    include: { variant: { select: { productId: true } } },
+  });
+  // The image must belong to the variant, and that variant to the product, in the address.
+  if (!image || image.variantId !== variantId || image.variant.productId !== productId) {
+    throw new AppError("Image not found", 404);
+  }
   await prisma.productImage.delete({ where: { id: imageId } });
 };
