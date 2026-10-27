@@ -21,7 +21,9 @@ export const listStockMovements = async (
     prisma.stockMovement.findMany({
       where,
       include: {
-        variant: { select: { id: true, size: true, product: { select: { name: true } } } },
+                variant: {
+          select: { id: true, size: true, color: true, product: { select: { name: true } } },
+        },
         admin: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -55,19 +57,25 @@ export const createStockMovement = async (
     throw new AppError("Quantity cannot be zero", 400);
   }
 
-  return prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
     const variant = await tx.productVariant.findUnique({ where: { id: data.variantId } });
     if (!variant) throw new AppError("Variant not found", 404);
 
-    const newStock = variant.stock + data.quantity;
-    if (newStock < 0) {
+    // The database applies the change itself, and only if the stock won't drop
+    // below zero. (Reading the stock, adding in code and writing it back could
+    // overwrite a customer order that arrived in between.)
+    const updated = await tx.productVariant.updateMany({
+      where: { id: data.variantId, stock: { gte: Math.max(0, -data.quantity) } },
+      data: { stock: { increment: data.quantity } },
+    });
+    if (updated.count === 0) {
       throw new AppError(
         `This movement would result in negative stock (current: ${variant.stock}, change: ${data.quantity})`,
         400,
       );
     }
 
-    const movement = await tx.stockMovement.create({
+    return tx.stockMovement.create({
       data: {
         variantId: data.variantId,
         quantity: data.quantity,
@@ -76,13 +84,6 @@ export const createStockMovement = async (
         note: data.note,
       },
     });
-
-    await tx.productVariant.update({
-      where: { id: data.variantId },
-      data: { stock: newStock },
-    });
-
-    return movement;
   });
 };
 
