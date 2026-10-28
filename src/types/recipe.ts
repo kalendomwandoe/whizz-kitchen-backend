@@ -13,6 +13,7 @@ export interface Recipe {
 
 export interface RecipeFilters {
   search?: string;
+    isPublished?: boolean;
 }
 
 export interface CreateRecipeInput {

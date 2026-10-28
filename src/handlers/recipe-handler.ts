@@ -40,6 +40,7 @@ export const getRecipePublic = async (idOrSlug: string) => {
 export const listRecipesAdmin = async (filters: RecipeFilters, page = 1, limit = 20) => {
   const where: Record<string, unknown> = {
     ...(filters.search && { title: { contains: filters.search, mode: "insensitive" } }),
+        ...(filters.isPublished !== undefined && { isPublished: filters.isPublished }),
   };
 
   const [total, recipes] = await Promise.all([

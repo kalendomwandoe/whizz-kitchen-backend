@@ -35,7 +35,15 @@ export const getPublic = async (req: AuthRequest, res: Response, next: NextFunct
 export const listAdmin = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { page, limit } = parsePagination(req);
-    const filters: RecipeFilters = { search: req.query.search as string | undefined };
+        const filters: RecipeFilters = {
+      search: req.query.search as string | undefined,
+      isPublished:
+        req.query.isPublished === "true"
+          ? true
+          : req.query.isPublished === "false"
+            ? false
+            : undefined,
+    };
     const result = await recipeHandler.listRecipesAdmin(filters, page, limit);
     res.status(200).json({ success: true, data: result });
   } catch (err) {
