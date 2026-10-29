@@ -16,7 +16,7 @@ export interface ReviewFilters {
 
 export interface CreateReviewInput {
   productId: string;
-  authorName: string;
+   authorName?: string; // optional: defaults to the customer's account name
   rating: number;
   comment?: string;
 }

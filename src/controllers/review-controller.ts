@@ -10,7 +10,7 @@ const parsePagination = (req: AuthRequest) => ({
 
 export const listPublic = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const {productId} = req.params;
+    const { productId } = req.params;
     if (typeof productId !== "string") {
       throw new Error("Invalid product identifier");
     }
@@ -22,9 +22,25 @@ export const listPublic = async (req: AuthRequest, res: Response, next: NextFunc
   }
 };
 
+// The route guarantees a logged-in customer before this runs.
+export const eligibility = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+       const result = await reviewHandler.getReviewEligibility(
+      req.customer!.id,
+      req.query.productId as string,
+    );
+    res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const create = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const review = await reviewHandler.createReview(req.body as CreateReviewInput);
+    const review = await reviewHandler.createReview(
+      req.customer!.id,
+      req.body as CreateReviewInput,
+    );
     res.status(201).json({
       success: true,
       data: { review, message: "Review posted" },
@@ -56,6 +72,19 @@ export const approve = async (req: AuthRequest, res: Response, next: NextFunctio
       throw new Error("Invalid review identifier");
     }
     const review = await reviewHandler.approveReview(id);
+    res.status(200).json({ success: true, data: review });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const setApproval = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { id } = req.params;
+    if (typeof id !== "string") {
+      throw new Error("Invalid review identifier");
+    }
+    const review = await reviewHandler.setReviewApproval(id, req.body.isApproved as boolean);
     res.status(200).json({ success: true, data: review });
   } catch (err) {
     next(err);
