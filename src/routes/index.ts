@@ -12,6 +12,7 @@ import reviewRoutes from "./review-routes.ts";
 import cartRoutes from "./cart-routes.ts";
 import pushSubscriptionRoutes from "./push-subscription-routes.ts";
 import orderRoutes from "./order-routes.ts";
+import analyticsRoutes from "./analytics-routes.ts";
 import imageRoutes from "./upload-routes.ts";
 
 const router = Router();
@@ -29,6 +30,7 @@ router.use("/cart", cartRoutes);
 router.use("/push-subscriptions", pushSubscriptionRoutes);
 router.use("/images", imageRoutes);
 router.use("/orders", orderRoutes);
+router.use("/admin/analytics", analyticsRoutes);
 
 
 export default router;
