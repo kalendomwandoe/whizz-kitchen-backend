@@ -9,8 +9,12 @@ import { validateIdParam } from "../validators/shared-validators.ts";
 
 const router = Router();
 
+// Customer contact details are sensitive. Every admin may LOOK, but only the
+// Owner may change anything or send anything.
 const isAnyAdmin = [authenticate, requireAdmin()];
+const isOwner = [authenticate, requireAdmin("OWNER")];
 
+// Read-only: owner and staff
 router.get("/", ...isAnyAdmin, customerAdminController.listCustomers);
 router.get(
   "/:id",
@@ -18,29 +22,31 @@ router.get(
   ...validateIdParam,
   customerAdminController.getCustomerById,
 );
-router.post("/", ...isAnyAdmin, ...validateCreateCustomer, customerAdminController.createCustomer);
+
+// Anything that creates, changes or sends: owner only
+router.post("/", ...isOwner, ...validateCreateCustomer, customerAdminController.createCustomer);
 router.put(
   "/:id",
-  ...isAnyAdmin,
+  ...isOwner,
   ...validateIdParam,
   ...validateUpdateCustomer,
   customerAdminController.updateCustomer,
 );
 router.post(
   "/:id/trigger-password-reset",
-  ...isAnyAdmin,
+  ...isOwner,
   ...validateIdParam,
   customerAdminController.triggerCustomerPasswordReset,
 );
 router.post(
   "/:id/trigger-verification-email",
-  ...isAnyAdmin,
+  ...isOwner,
   ...validateIdParam,
   customerAdminController.triggerCustomerVerificationEmail,
 );
 router.patch(
   "/:id/verify-email",
-  ...isAnyAdmin,
+  ...isOwner,
   ...validateIdParam,
   customerAdminController.markCustomerEmailVerified,
 );
