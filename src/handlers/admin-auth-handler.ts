@@ -85,8 +85,12 @@ export const updateAdminProfile = async (
     if (dup) throw new AppError("An account with this email already exists", 409);
   }
 
-  const updated = await prisma.admin.update({ where: { id: adminId }, data });
-  return publicAdmin(updated);
+    // Only these two fields may be changed here. Without this, a request containing
+  // "role" or "isActive" would be written straight to the database.
+  const updated = await prisma.admin.update({
+    where: { id: adminId },
+    data: { name: data.name, email: data.email },
+  });
 };
 
 // Change Password (self-service — requires knowing the current password)
@@ -99,7 +103,8 @@ export const changeAdminPassword = async (
   if (!admin) throw new AppError("Admin not found", 404);
 
   const matches = await bcrypt.compare(data.currentPassword, admin.passwordHash);
-  if (!matches) throw new AppError("Current password is incorrect", 401);
+    // 400, not 401: a 401 would make the dashboard think the session expired and sign the person out.
+  if (!matches) throw new AppError("Current password is incorrect", 400);
 
   if (data.newPassword.length < 8) {
     throw new AppError("Password must be at least 8 characters", 400);
