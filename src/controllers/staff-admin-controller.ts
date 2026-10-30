@@ -48,9 +48,10 @@ export const updateStaff = async (req: AuthRequest, res: Response, next: NextFun
     if(typeof id !== "string"){
       throw new Error("Invalid route parameter");
     }
-    const staff = await staffAdminHandler.updateStaff(
+       const staff = await staffAdminHandler.updateStaff(
       id,
       req.body as UpdateStaffInput,
+      req.admin!.id,
     );
     res.status(200).json({ success: true, data: staff });
   } catch (err) {
@@ -64,9 +65,10 @@ export const setStaffActive = async (req: AuthRequest, res: Response, next: Next
     if(typeof id !== "string"){
       throw new Error("Invalid route parameter");
     }
-    const staff = await staffAdminHandler.setStaffActive(
+      const staff = await staffAdminHandler.setStaffActive(
       id,
       req.body.isActive as boolean,
+      req.admin!.id,
     );
     res.status(200).json({ success: true, data: staff });
   } catch (err) {

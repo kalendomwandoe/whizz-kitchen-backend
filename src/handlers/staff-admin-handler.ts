@@ -76,26 +76,49 @@ export const createStaff = async (
   });
 };
 
-// Update
+// Update — only the fields an Owner may edit are copied across, so a request
+// can never sneak other fields (like a password hash) into the update.
 
-export const updateStaff = async (staffId: string, data: UpdateStaffInput) => {
+export const updateStaff = async (
+  staffId: string,
+  data: UpdateStaffInput,
+  actingAdminId: string,
+) => {
   const staff = await prisma.admin.findUnique({ where: { id: staffId } });
   if (!staff) throw new AppError("Staff account not found", 404);
+
+  // Stops the last owner from demoting themselves and leaving nobody in charge.
+  if (staffId === actingAdminId && data.role && data.role !== staff.role) {
+    throw new AppError("You can't change your own role", 400);
+  }
 
   if (data.email && data.email !== staff.email) {
     const dup = await prisma.admin.findUnique({ where: { email: data.email } });
     if (dup) throw new AppError("An account with this email already exists", 409);
   }
 
-  return prisma.admin.update({ where: { id: staffId }, data, select: staffSelect });
+  return prisma.admin.update({
+    where: { id: staffId },
+    data: { name: data.name, email: data.email, role: data.role },
+    select: staffSelect,
+  });
 };
 
 // Deactivate / Reactivate — this is how a departed staff member's login
-// access is actually revoked.
+// access is actually revoked. It takes effect on their very next request,
+// because every request is checked against the database.
 
-export const setStaffActive = async (staffId: string, isActive: boolean) => {
+export const setStaffActive = async (
+  staffId: string,
+  isActive: boolean,
+  actingAdminId: string,
+) => {
   const staff = await prisma.admin.findUnique({ where: { id: staffId } });
   if (!staff) throw new AppError("Staff account not found", 404);
+
+  if (staffId === actingAdminId && !isActive) {
+    throw new AppError("You can't deactivate your own account", 400);
+  }
 
   return prisma.admin.update({
     where: { id: staffId },

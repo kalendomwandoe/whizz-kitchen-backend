@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { prisma } from "../constants/index.ts";
 import { AdminRole, AdminJwtPayload } from "../types/admin.ts";
 import { CustomerJwtPayload } from "../types/customer.ts";
 import { AppError } from "../utils/error-handler.ts";
@@ -21,7 +22,7 @@ export interface AuthRequest extends Request {
 
 // ─── Verify JWT (admin or customer) ────────────────────────────────────────
 
-export const authenticate = (
+export const authenticate = async (
   req: AuthRequest,
   _res: Response,
   next: NextFunction,
@@ -38,15 +39,37 @@ export const authenticate = (
   // the wrong secret produces a cryptographic failure, not a
   // guess. Neither payload is trusted until its matching
   // secret confirms it.
+  let adminPayload: AdminJwtPayload | null = null;
   try {
     const decoded = jwt.verify(token, ADMIN_JWT_SECRET) as AdminJwtPayload;
     if (decoded.type !== "admin") {
       return next(new AppError("Invalid token payload", 401));
     }
-    req.admin = decoded;
-    return next();
+    adminPayload = decoded;
   } catch {
     // Not a valid admin token — fall through and try customer.
+  }
+
+  if (adminPayload) {
+    try {
+      // A valid signature only proves this token was issued at some point.
+      // The database says whether this person is STILL an active admin, and
+      // what their role is NOW (the role inside the token may be out of date).
+      const admin = await prisma.admin.findUnique({
+        where: { id: adminPayload.id },
+        select: { id: true, email: true, role: true, isActive: true },
+      });
+      if (!admin || !admin.isActive) {
+        return next(
+          new AppError("This account has been deactivated. Contact the owner for help.", 401),
+        );
+      }
+
+      req.admin = { type: "admin", id: admin.id, email: admin.email, role: admin.role };
+      return next();
+    } catch (err) {
+      return next(err);
+    }
   }
 
   try {
@@ -82,8 +105,6 @@ export const authenticateOptional = (
   }
   next();
 };
-
-
 
 // ─── Admin guard — optionally restrict to specific roles ───────────────────
 

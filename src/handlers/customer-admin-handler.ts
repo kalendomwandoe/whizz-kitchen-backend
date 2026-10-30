@@ -143,7 +143,9 @@ export const updateCustomerByAdmin = async (
 
   return prisma.customer.update({
     where: { id: customerId },
-    data,
+       // Only these three fields can be edited here. Anything else in the request
+    // (a password hash, the verified flag, and so on) is ignored.
+    data: { name: data.name, email: data.email, phone: data.phone },
     select: customerListSelect,
   });
 };
