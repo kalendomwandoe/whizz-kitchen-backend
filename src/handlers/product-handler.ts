@@ -243,3 +243,64 @@ export const removeImage = async (productId: string, variantId: string, imageId:
   }
   await prisma.productImage.delete({ where: { id: imageId } });
 };
+
+
+// ─── Delete (owner only): permanent, and only for products never ordered ───
+
+// What deleting this product would remove. Changes nothing.
+export const getDeletionImpact = async (productId: string) => {
+  const product = await prisma.product.findUnique({
+    where: { id: productId },
+    select: { name: true },
+  });
+  if (!product) throw new AppError("Product not found", 404);
+
+  const ofThisProduct = { variant: { productId } };
+
+  const [variants, orders, reviews, stockMovements, cartItems] = await Promise.all([
+    prisma.productVariant.count({ where: { productId } }),
+    prisma.order.count({ where: { items: { some: ofThisProduct } } }),
+    prisma.review.count({ where: { productId } }),
+    prisma.stockMovement.count({ where: ofThisProduct }),
+    prisma.cartItem.count({ where: ofThisProduct }),
+  ]);
+
+  return {
+    name: product.name,
+    variants,
+    orders,
+    reviews,
+    stockMovements,
+    cartItems,
+    // Orders keep a link to the exact size that was bought, so a product that
+    // has ever been ordered must stay (hide it instead).
+    canDelete: orders === 0,
+  };
+};
+
+export const deleteProduct = async (productId: string) => {
+  await prisma.$transaction(async (tx) => {
+    const product = await tx.product.findUnique({
+      where: { id: productId },
+      select: { id: true },
+    });
+    if (!product) throw new AppError("Product not found", 404);
+
+    const orders = await tx.order.count({
+      where: { items: { some: { variant: { productId } } } },
+    });
+    if (orders > 0) {
+      throw new AppError(
+        `This product is part of ${orders} ${orders === 1 ? "order" : "orders"} and can't be deleted. Hide it instead.`,
+        409,
+      );
+    }
+
+    // Anything sitting in a shopping cart would block the delete. Carts are
+    // temporary, so those lines are simply removed.
+    await tx.cartItem.deleteMany({ where: { variant: { productId } } });
+
+    // Its sizes, photos, stock history and reviews are removed with it.
+    await tx.product.delete({ where: { id: productId } });
+  });
+};

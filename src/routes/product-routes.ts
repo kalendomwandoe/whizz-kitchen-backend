@@ -14,6 +14,7 @@ import { validateIdParam } from "../validators/shared-validators.ts";
 const router = Router();
 
 const isAnyAdmin = [authenticate, requireAdmin()];
+const isOwner = [authenticate, requireAdmin("OWNER")];
 
 // Public — storefront
 router.get("/", productController.listPublic);
@@ -39,6 +40,16 @@ router.patch(
   ...validateSetActive,
   productController.setActive,
 );
+
+
+// Delete: owner only. Staff can hide products, but not erase them.
+router.get(
+  "/:id/deletion-impact",
+  ...isOwner,
+  ...validateIdParam,
+  productController.deletionImpact,
+);
+router.delete("/:id", ...isOwner, ...validateIdParam, productController.remove);
 
 // Variants
 router.post(

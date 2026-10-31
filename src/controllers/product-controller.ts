@@ -195,3 +195,30 @@ export const removeImage = async (req: AuthRequest, res: Response, next: NextFun
     next(err);
   }
 };
+
+
+export const deletionImpact = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { id } = req.params;
+    if (typeof id !== "string") {
+      throw new Error("Invalid route parameter");
+    }
+    const impact = await productHandler.getDeletionImpact(id);
+    res.status(200).json({ success: true, data: impact });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const remove = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { id } = req.params;
+    if (typeof id !== "string") {
+      throw new Error("Invalid route parameter");
+    }
+    await productHandler.deleteProduct(id);
+    res.status(200).json({ success: true, data: { message: "Product deleted" } });
+  } catch (err) {
+    next(err);
+  }
+};
